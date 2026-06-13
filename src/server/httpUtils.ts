@@ -81,16 +81,18 @@ export function serveStatic(root: string, requestPath: string, response: ServerR
   const filePath = normalize(join(root, safePath));
   const normalizedRoot = normalize(root);
 
-  if (
-    !filePath.startsWith(normalizedRoot) ||
-    !existsSync(filePath) ||
-    !statSync(filePath).isFile()
-  ) {
+  if (!filePath.startsWith(normalizedRoot) || !existsSync(filePath)) {
+    return false;
+  }
+
+  const fileStat = statSync(filePath);
+  if (!fileStat.isFile()) {
     return false;
   }
 
   response.writeHead(200, {
     "Cache-Control": filePath.endsWith("m.js") ? "public, max-age=3600" : "no-store",
+    "Content-Length": fileStat.size,
     "Content-Type": contentType(filePath),
   });
   createReadStream(filePath).pipe(response);
