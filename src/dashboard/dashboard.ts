@@ -94,6 +94,9 @@ const siteIdInput = requireElement<HTMLInputElement>("site-id");
 const siteNameInput = requireElement<HTMLInputElement>("site-name");
 const siteDomainsInput = requireElement<HTMLInputElement>("site-domains");
 const sitePropertiesInput = requireElement<HTMLInputElement>("site-properties");
+const siteIngestTokenInput = requireElement<HTMLInputElement>("site-ingest-token");
+const ingestTokenState = requireElement<HTMLElement>("ingest-token-state");
+const clearIngestTokenButton = requireElement<HTMLButtonElement>("clear-ingest-token");
 const statsView = requireElement<HTMLElement>("stats-view");
 const trafficEmptyPanel = requireElement<HTMLElement>("traffic-empty");
 const trafficEmptyText = requireElement<HTMLElement>("traffic-empty-text");
@@ -161,6 +164,7 @@ let currentReport: Report | null = null;
 let currentTrendSeries: Report["series"] = [];
 let editingSiteId = "";
 let hasPromptedForFirstSite = false;
+let clearIngestTokenRequested = false;
 let isExportMenuOpen = false;
 let isRefreshing = false;
 let isSiteMenuOpen = false;
@@ -277,6 +281,19 @@ newSiteButton.addEventListener("click", () => {
 siteForm.addEventListener("submit", (event) => {
   event.preventDefault();
   void saveSite();
+});
+clearIngestTokenButton.addEventListener("click", () => {
+  clearIngestTokenRequested = true;
+  siteIngestTokenInput.value = "";
+  siteIngestTokenInput.disabled = true;
+  ingestTokenState.textContent = "Token will be cleared";
+  clearIngestTokenButton.hidden = true;
+});
+siteIngestTokenInput.addEventListener("input", () => {
+  if (siteIngestTokenInput.value.trim()) {
+    clearIngestTokenRequested = false;
+    siteIngestTokenInput.disabled = false;
+  }
 });
 copySnippetButton.addEventListener("click", () => {
   void copyCurrentSnippet();
@@ -676,12 +693,18 @@ async function loadSites(preferredSiteId = pendingUrlSiteId || siteSelect.value)
 }
 
 async function saveSite(): Promise<void> {
-  const payload = {
+  const ingestTokenValue = siteIngestTokenInput.value.trim();
+  const payload: Record<string, unknown> = {
     allowedEventProperties: readListInput(sitePropertiesInput.value),
     domains: readListInput(siteDomainsInput.value),
     id: siteIdInput.value,
     name: siteNameInput.value,
   };
+  if (ingestTokenValue) {
+    payload.ingestToken = ingestTokenValue;
+  } else if (clearIngestTokenRequested) {
+    payload.ingestToken = "";
+  }
 
   saveSiteButton.disabled = true;
   try {
@@ -1230,6 +1253,16 @@ function renderSiteEditor(site: Site | null): void {
   siteNameInput.value = site?.name ?? "";
   siteDomainsInput.value = site?.domains.join(", ") ?? "";
   sitePropertiesInput.value = site?.allowedEventProperties.join(", ") ?? "";
+  siteIngestTokenInput.value = "";
+  siteIngestTokenInput.disabled = false;
+  clearIngestTokenRequested = false;
+  if (site?.hasIngestToken) {
+    ingestTokenState.textContent = "Token set — leave blank to keep";
+    clearIngestTokenButton.hidden = false;
+  } else {
+    ingestTokenState.textContent = "";
+    clearIngestTokenButton.hidden = true;
+  }
   saveSiteButton.textContent = site ? "Save site" : "Create site";
 }
 

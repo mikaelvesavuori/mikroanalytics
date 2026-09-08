@@ -240,8 +240,16 @@ function createMikroConfOptions() {
       parser: parsers.int,
       path: "port",
     },
-    { defaultValue: defaultInput.databasePath, flag: "--db", path: "databasePath" },
-    { defaultValue: defaultInput.staticRoot, flag: "--static-root", path: "staticRoot" },
+    {
+      defaultValue: defaultInput.databasePath,
+      flag: "--db",
+      path: "databasePath",
+    },
+    {
+      defaultValue: defaultInput.staticRoot,
+      flag: "--static-root",
+      path: "staticRoot",
+    },
     { defaultValue: "", flag: "--admin-token", path: "admin.token" },
     {
       defaultValue: defaultInput.auth!.enabled,
@@ -295,8 +303,16 @@ function createMikroConfOptions() {
       flag: "--email-subject",
       path: "email.emailSubject",
     },
-    { defaultValue: defaultInput.email!.host, flag: "--email-host", path: "email.host" },
-    { defaultValue: defaultInput.email!.user, flag: "--email-user", path: "email.user" },
+    {
+      defaultValue: defaultInput.email!.host,
+      flag: "--email-host",
+      path: "email.host",
+    },
+    {
+      defaultValue: defaultInput.email!.user,
+      flag: "--email-user",
+      path: "email.user",
+    },
     {
       defaultValue: defaultInput.email!.password,
       flag: "--email-password",

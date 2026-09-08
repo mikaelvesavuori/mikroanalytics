@@ -326,6 +326,10 @@
               <span>Event props</span>
               <input id="site-properties" name="properties" type="text" autocomplete="off" placeholder="plan, source" />
             </label>
+            <label class="form-field span-two">
+              <span>Ingest token <small id="ingest-token-state" class="ingest-token-state"></small><button id="clear-ingest-token" type="button" class="ingest-token-clear" hidden>Clear</button></span>
+              <input id="site-ingest-token" name="ingestToken" type="password" autocomplete="off" placeholder="Leave blank to keep; set for server-side ingestion" />
+            </label>
             <button id="save-site" class="action-button" type="submit">Save site</button>
           </form>
         </section>

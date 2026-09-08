@@ -1,6 +1,6 @@
 {
   "name": "mikroanalytics",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Private, aggregate-first web and product analytics.",
   "type": "module",
   "license": "MIT",
@@ -56,15 +56,15 @@
     "node": ">=25.0.0"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.4.15",
+    "@biomejs/biome": "2",
     "@types/node": "25",
-    "@vitest/coverage-v8": "4",
+    "@vitest/coverage-v8": "5",
     "esbuild": "latest",
     "html-minifier-terser": "7",
     "lightningcss": "1",
     "typescript": "6",
-    "vitest": "4",
-    "husky": "9.1.7"
+    "vitest": "5",
+    "husky": "9"
   },
   "dependencies": {
     "mikroauth": "1",

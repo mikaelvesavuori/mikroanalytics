@@ -148,6 +148,7 @@ describe("AppServer", () => {
       await expect(createResponse.json()).resolves.toMatchObject({
         site: {
           domains: ["example.com", "app.example.com"],
+          hasIngestToken: false,
           id: "site_marketing",
           name: "Marketing",
         },
@@ -168,6 +169,7 @@ describe("AppServer", () => {
         site: {
           allowedEventProperties: ["plan"],
           domains: ["example.com", "www.example.com"],
+          hasIngestToken: false,
           id: "site_marketing",
           name: "Marketing site",
         },
@@ -234,6 +236,113 @@ describe("AppServer", () => {
         message: "Authentication is disabled in local mode. No email was sent.",
       });
       expect(response.status).toBe(202);
+    } finally {
+      await server.stop();
+      auth.close();
+      database.close();
+    }
+  });
+
+  it("requires an ingest token when configured and reports hasIngestToken", async () => {
+    const database = new MikroAnalyticsDatabase(":memory:");
+    database.migrate();
+    database.createSite({
+      domains: [],
+      id: "site_backend",
+      ingestToken: "secret-token",
+      name: "Backend",
+    });
+    const config = createConfig({ authEnabled: false });
+    const auth = new MikroAnalyticsAuth(config);
+    const server = new AppServer({ auth, config, database });
+    await server.start();
+
+    try {
+      const baseUrl = server.getBaseUrl();
+      const basePayload = {
+        event: "file_uploaded",
+        host: "storage.internal",
+        kind: "event" as const,
+        path: "/",
+        site: "site_backend",
+      };
+
+      const missingTokenResponse = await fetch(`${baseUrl}/api/collect`, {
+        body: JSON.stringify(basePayload),
+        headers: { "Content-Type": "application/json" },
+        method: "POST",
+      });
+      expect(missingTokenResponse.status).toBe(202);
+      await expect(missingTokenResponse.json()).resolves.toMatchObject({
+        accepted: false,
+        reason: "ingest_token_required",
+      });
+
+      const wrongTokenResponse = await fetch(`${baseUrl}/api/collect`, {
+        body: JSON.stringify(basePayload),
+        headers: {
+          "Content-Type": "application/json",
+          "x-mikroanalytics-token": "wrong",
+        },
+        method: "POST",
+      });
+      expect(wrongTokenResponse.status).toBe(202);
+      await expect(wrongTokenResponse.json()).resolves.toMatchObject({
+        accepted: false,
+        reason: "ingest_token_required",
+      });
+
+      const validTokenResponse = await fetch(`${baseUrl}/api/collect`, {
+        body: JSON.stringify(basePayload),
+        headers: {
+          "Content-Type": "application/json",
+          "x-mikroanalytics-token": "secret-token",
+        },
+        method: "POST",
+      });
+      expect(validTokenResponse.status).toBe(202);
+      await expect(validTokenResponse.json()).resolves.toMatchObject({
+        accepted: true,
+      });
+
+      const sitesResponse = await fetch(`${baseUrl}/api/sites`);
+      const sitesData = (await sitesResponse.json()) as {
+        sites: Array<{ id: string; hasIngestToken: boolean }>;
+      };
+      const backendSite = sitesData.sites.find((s) => s.id === "site_backend");
+      expect(backendSite?.hasIngestToken).toBe(true);
+    } finally {
+      await server.stop();
+      auth.close();
+      database.close();
+    }
+  });
+
+  it("rejects collect requests for unknown sites", async () => {
+    const database = new MikroAnalyticsDatabase(":memory:");
+    database.migrate();
+    const config = createConfig({ authEnabled: false });
+    const auth = new MikroAnalyticsAuth(config);
+    const server = new AppServer({ auth, config, database });
+    await server.start();
+
+    try {
+      const response = await fetch(`${server.getBaseUrl()}/api/collect`, {
+        body: JSON.stringify({
+          event: "test",
+          host: "example.com",
+          kind: "event",
+          site: "does_not_exist",
+        }),
+        headers: { "Content-Type": "application/json" },
+        method: "POST",
+      });
+
+      expect(response.status).toBe(202);
+      await expect(response.json()).resolves.toMatchObject({
+        accepted: false,
+        reason: "unknown_site",
+      });
     } finally {
       await server.stop();
       auth.close();
