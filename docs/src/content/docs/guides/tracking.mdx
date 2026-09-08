@@ -70,4 +70,39 @@ Referrers default to origin-only storage. A referrer like `https://search.exampl
 
 Do not send names, emails, account IDs, tokens, or customer-specific identifiers as event properties. MikroAnalytics blocks common sensitive property names by default, but the cleanest analytics setup is still to avoid sending them in the first place.
 
-For the public browser script, leave site `ingestToken` empty. Ingest tokens are useful for custom server-side ingestion where you can set the `x-mikroanalytics-token` header.
+## Server-Side Ingestion
+
+The `/api/collect` endpoint is a plain JSON HTTP endpoint. Any client can call it — not just the browser tracker. This is useful when an internal backend (for example, a Storage API) wants to record product events such as file uploads, batch completions, or background job outcomes.
+
+### Protect server-side ingestion with an ingest token
+
+For public browser-only sites, leave the site `ingestToken` empty. For server-side ingestion, set an `ingestToken` on the site so that `/api/collect` requires an `x-mikroanalytics-token` header matching it.
+
+Create or update a site with an `ingestToken` using the admin bearer token:
+
+```bash
+curl \
+  -X PUT \
+  -H "Authorization: Bearer $MIKROANALYTICS_ADMIN_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"name":"Storage API","domains":[],"allowedEventProperties":["bucket","status"],"ingestToken":"your-secret-token"}' \
+  "https://analytics.example.com/api/sites/site_storage"
+```
+
+Then send events from the backend with the matching header:
+
+```bash
+curl \
+  -X POST \
+  -H "Content-Type: application/json" \
+  -H "x-mikroanalytics-token: your-secret-token" \
+  -d '{"site":"site_storage","kind":"event","event":"file_uploaded","host":"storage.internal","properties":{"bucket":"media"}}' \
+  "https://analytics.example.com/api/collect"
+```
+
+### Notes for backend integration
+
+- **Host allow-list**: if the site has `domains` configured, the payload `host` must match one of them. For backends, either leave `domains` empty (accepts all hosts) or include the service's host and send it in the `host` field.
+- **Privacy signals**: do not send `DNT: 1` or `Sec-GPC: 1` headers — the server honors Do Not Track and Global Privacy Control and will ignore the request otherwise.
+- **Client dimensions**: `browser`, `os`, and `device` are parsed from the request `User-Agent`. They will be empty or generic for server-side events, which is fine for custom product events but not meaningful as synthetic pageviews.
+- **Dashboard**: the ingest-token field in the site configuration modal is password-style. When a token is already set, the field is blank and says "Token set — leave blank to keep". Type a new value to replace it, or click "Clear" to remove it.

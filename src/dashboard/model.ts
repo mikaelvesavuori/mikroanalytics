@@ -1,6 +1,7 @@
 export interface Site {
   allowedEventProperties: string[];
   domains: string[];
+  hasIngestToken: boolean;
   id: string;
   name: string;
   snippet: string;

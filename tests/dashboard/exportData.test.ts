@@ -109,6 +109,7 @@ describe("dashboard export data", () => {
 const site: Site = {
   allowedEventProperties: ["plan"],
   domains: ["example.com"],
+  hasIngestToken: false,
   id: "site_demo",
   name: "Demo site",
   snippet: "<script></script>",

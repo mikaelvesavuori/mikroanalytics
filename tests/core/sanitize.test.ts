@@ -99,6 +99,116 @@ describe("sanitizeCollectPayload", () => {
 
     expect(result).toEqual({ ignored: true, reason: "privacy_signal" });
   });
+
+  it("honors Global Privacy Control (sec-gpc) signals", () => {
+    const result = sanitizeCollectPayload(
+      config,
+      site,
+      { path: "/", site: "site_1" },
+      {
+        headers: new Headers({ "sec-gpc": "1" }),
+        originHost: "example.com",
+        userAgent: "",
+      },
+    );
+
+    expect(result).toEqual({ ignored: true, reason: "privacy_signal" });
+  });
+
+  it("ignores privacy signals when honorDoNotTrack is disabled", () => {
+    const result = sanitizeCollectPayload(
+      { ...config, privacy: { ...config.privacy, honorDoNotTrack: false } },
+      site,
+      { path: "/", site: "site_1" },
+      {
+        headers: new Headers({ dnt: "1", "sec-gpc": "1" }),
+        originHost: "example.com",
+        userAgent: "",
+      },
+    );
+
+    expect(result.ignored).toBe(false);
+  });
+
+  it("rejects requests from disallowed hosts", () => {
+    const result = sanitizeCollectPayload(
+      config,
+      site,
+      { host: "evil.example.org", path: "/", site: "site_1" },
+      {
+        headers: new Headers(),
+        originHost: "evil.example.org",
+        userAgent: "",
+      },
+    );
+
+    expect(result).toEqual({ ignored: true, reason: "host_not_allowed" });
+  });
+
+  it("accepts any host when site has no domains configured", () => {
+    const openSite: MikroAnalyticsSite = { ...site, domains: [] };
+
+    const result = sanitizeCollectPayload(
+      config,
+      openSite,
+      { host: "storage.internal", path: "/", site: "site_1" },
+      {
+        headers: new Headers(),
+        originHost: "storage.internal",
+        userAgent: "",
+      },
+    );
+
+    expect(result.ignored).toBe(false);
+  });
+
+  it("rejects invalid event kinds", () => {
+    const result = sanitizeCollectPayload(
+      config,
+      site,
+      { host: "example.com", kind: "transaction" as unknown as "event", site: "site_1" },
+      {
+        headers: new Headers(),
+        originHost: "example.com",
+        userAgent: "",
+      },
+    );
+
+    expect(result).toEqual({ ignored: true, reason: "invalid_kind" });
+  });
+
+  it("rejects events with empty names", () => {
+    const result = sanitizeCollectPayload(
+      config,
+      site,
+      { event: "   ", host: "example.com", kind: "event", site: "site_1" },
+      {
+        headers: new Headers(),
+        originHost: "example.com",
+        userAgent: "",
+      },
+    );
+
+    expect(result).toEqual({ ignored: true, reason: "invalid_event_name" });
+  });
+
+  it("accepts subdomains of allowed domains", () => {
+    const result = sanitizeCollectPayload(
+      config,
+      site,
+      { host: "blog.example.com", path: "/", site: "site_1" },
+      {
+        headers: new Headers(),
+        originHost: "blog.example.com",
+        userAgent: "",
+      },
+    );
+
+    expect(result.ignored).toBe(false);
+    if (!result.ignored) {
+      expect(result.event.host).toBe("blog.example.com");
+    }
+  });
 });
 
 describe("sanitizeProperties", () => {

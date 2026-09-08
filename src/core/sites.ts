@@ -39,6 +39,7 @@ export function toPublicSite(site: MikroAnalyticsSite, appUrl: string) {
   return {
     allowedEventProperties: site.allowedEventProperties,
     domains: site.domains,
+    hasIngestToken: Boolean(site.ingestToken),
     id: site.id,
     name: site.name,
     snippet: `<script defer src="${escapeAttribute(getPublicAssetUrl(appUrl, "/m.js"))}" data-site="${escapeAttribute(site.id)}"></script>`,

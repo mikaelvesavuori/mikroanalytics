@@ -60,7 +60,9 @@ These require either the HttpOnly dashboard session cookie or an `Authorization:
 }
 ```
 
-The collect endpoint returns `202` for accepted and privacy-ignored requests. Privacy-ignored requests include a reason such as `privacy_signal`, `unknown_site`, or `host_not_allowed`.
+The collect endpoint returns `202` for accepted and privacy-ignored requests. Privacy-ignored requests include a reason such as `privacy_signal`, `unknown_site`, `host_not_allowed`, or `ingest_token_required`.
+
+When a site has an `ingestToken` configured, `/api/collect` requires an `x-mikroanalytics-token` header matching that value. Requests without a matching header are ignored with `reason: "ingest_token_required"`. This is the recommended way to protect server-side ingestion. See the [Tracking guide](/guides/tracking) for a server-side ingestion walkthrough.
 
 ## Site Payload
 
@@ -69,9 +71,12 @@ The collect endpoint returns `202` for accepted and privacy-ignored requests. Pr
   "id": "site_marketing",
   "name": "Marketing site",
   "domains": ["example.com", "www.example.com"],
-  "allowedEventProperties": ["plan", "source"]
+  "allowedEventProperties": ["plan", "source"],
+  "ingestToken": "optional secret for server-side ingestion"
 }
 ```
+
+`ingestToken` is optional. Leave it empty for public browser-only sites. When set, include it as the `x-mikroanalytics-token` header on `/api/collect` requests. Omit `ingestToken` on site updates to preserve an existing token; send an empty string to clear it. The value is not returned by the API — use the `hasIngestToken` boolean on site responses to check whether one is set.
 
 ## Report Shape
 

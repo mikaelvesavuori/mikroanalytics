@@ -36,6 +36,11 @@ export function createOpenApiDocument() {
               type: "array",
             },
             id: { type: "string" },
+            ingestToken: {
+              description:
+                "Optional secret token. When set, /api/collect requires an x-mikroanalytics-token header matching this value. Leave empty for public browser-only sites. Omit on updates to preserve an existing token.",
+              type: "string",
+            },
             name: { type: "string" },
           },
           required: ["id", "name"],
@@ -118,6 +123,16 @@ export function createOpenApiDocument() {
       },
       "/api/collect": {
         post: {
+          parameters: [
+            {
+              description:
+                "Required only when the site has an ingestToken configured. Must match the site's ingestToken exactly.",
+              in: "header",
+              name: "x-mikroanalytics-token",
+              required: false,
+              schema: { type: "string" },
+            },
+          ],
           requestBody: {
             content: {
               "application/json": {
@@ -139,7 +154,10 @@ export function createOpenApiDocument() {
             },
           },
           responses: {
-            202: { description: "Accepted or privacy-ignored" },
+            202: {
+              description:
+                "Accepted (accepted: true) or privacy-ignored (accepted: false). Ignored reasons include privacy_signal, unknown_site, host_not_allowed, and ingest_token_required.",
+            },
             400: { description: "Invalid payload" },
           },
           summary: "Collect a pageview or custom event",
