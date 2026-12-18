@@ -25,6 +25,10 @@ declare global {
   }
 }
 
+declare const __MIKROANALYTICS_VERSION__: string | undefined;
+const VERSION =
+  typeof __MIKROANALYTICS_VERSION__ === "string" ? __MIKROANALYTICS_VERSION__ : "unknown";
+
 const script = document.currentScript as HTMLScriptElement | null;
 const siteId = script?.dataset.site ?? script?.dataset.websiteId ?? "";
 const endpoint = resolveEndpoint(script);
@@ -45,7 +49,7 @@ const api: MikroApi = {
 
     send("pageview", undefined, nameOrProperties);
   },
-  version: "0.1.0",
+  version: VERSION,
 };
 
 window.mikro = api;

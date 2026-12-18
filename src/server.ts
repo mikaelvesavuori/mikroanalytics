@@ -36,6 +36,13 @@ if (config.auth.enabled) {
   console.log("MikroAnalytics auth is disabled for local mode. No magic-link emails are sent.");
 }
 
+const isLoopback = ["127.0.0.1", "localhost", "::1"].includes(config.host);
+if (!config.auth.enabled && !isLoopback) {
+  console.warn(
+    `MikroAnalytics auth is disabled while listening on ${config.host}. The dashboard and admin APIs are reachable by anyone who can reach this address. Enable auth or bind to 127.0.0.1.`,
+  );
+}
+
 if (!config.adminToken || config.adminToken === "change-me") {
   console.warn(
     "Set MIKROANALYTICS_ADMIN_TOKEN before running MikroAnalytics outside local development.",

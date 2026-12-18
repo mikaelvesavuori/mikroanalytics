@@ -1,5 +1,5 @@
 import type { MikroAnalyticsConfig, MikroAnalyticsPrivacyConfig } from "./config.js";
-import { type ClientDimensions, parseUserAgent } from "./dimensions.js";
+import { parseUserAgent } from "./dimensions.js";
 import type { MikroAnalyticsSite } from "./sites.js";
 
 export type AnalyticsEventKind = "event" | "pageview";
@@ -192,10 +192,6 @@ export function sanitizeEventName(name: unknown): string {
     .slice(0, 80);
 }
 
-export function summarizeClient(userAgent: string): ClientDimensions {
-  return parseUserAgent(userAgent);
-}
-
 function parseReportedUrl(payload: CollectPayload, originHost: string | undefined): URL | null {
   const source = payload.url ?? payload.path;
   if (!source || typeof source !== "string") {
@@ -213,6 +209,11 @@ function sanitizeTimestamp(timestamp: unknown): string {
   if (typeof timestamp === "string") {
     const parsed = new Date(timestamp);
     if (!Number.isNaN(parsed.getTime())) {
+      // Clamp far-future timestamps so events cannot be planted in future aggregate rows.
+      const maxFutureSkewMs = 5 * 60 * 1000;
+      if (parsed.getTime() > Date.now() + maxFutureSkewMs) {
+        return new Date().toISOString();
+      }
       return parsed.toISOString();
     }
   }
@@ -303,8 +304,12 @@ function sanitizePropertyValue(
 }
 
 function isBlockedPropertyKey(key: string, blockedKeys: string[]): boolean {
-  const normalized = key.toLowerCase().replace(/[-_\s]+/g, "");
-  return blockedKeys.some((blockedKey) => normalized === blockedKey.toLowerCase());
+  const normalized = normalizePropertyBlockKey(key);
+  return blockedKeys.some((blockedKey) => normalized === normalizePropertyBlockKey(blockedKey));
+}
+
+function normalizePropertyBlockKey(key: string): string {
+  return key.toLowerCase().replace(/[-_\s]+/g, "");
 }
 
 function normalizeHost(host: string): string {
