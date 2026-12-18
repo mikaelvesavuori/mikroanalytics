@@ -65,7 +65,8 @@ export class SqliteAuthStorageProvider implements StorageProvider {
     }
 
     if (hasExpired(row.expires_at)) {
-      await this.delete(key);
+      // Expired storage entry: drop only the storage row, not any same-key auth_collections row.
+      this.database.prepare("DELETE FROM auth_storage WHERE storage_key = ?").run(key);
       return null;
     }
 
@@ -171,7 +172,10 @@ export class SqliteAuthStorageProvider implements StorageProvider {
     }
 
     if (hasExpired(row.expires_at)) {
-      await this.delete(collectionKey);
+      // Expired collection: drop only the collection row, not any same-key auth_storage row.
+      this.database
+        .prepare("DELETE FROM auth_collections WHERE collection_key = ?")
+        .run(collectionKey);
       return null;
     }
 

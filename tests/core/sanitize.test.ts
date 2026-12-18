@@ -32,7 +32,6 @@ const config: MikroAnalyticsConfig = {
   port: 0,
   privacy: {
     aggregateRetentionDays: 395,
-    allowedSearchParams: ["utm_source"],
     blockedEventProperties: ["email", "name", "token", "user"],
     collectUniqueVisitors: false,
     geo: { countryHeader: "cf-ipcountry", enabled: true },
@@ -222,5 +221,27 @@ describe("sanitizeProperties", () => {
         config.privacy,
       ),
     ).toEqual({ plan: "team" });
+  });
+
+  it("blocks properties whose configured blocked keys contain separators", () => {
+    const privacy = { ...config.privacy, blockedEventProperties: ["user_id"] };
+
+    expect(
+      sanitizeProperties({ plan: "team", user_id: "123", userid: "456" }, site, privacy),
+    ).toEqual({ plan: "team" });
+  });
+
+  it("clamps far-future timestamps to the current time", () => {
+    const future = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString();
+    const result = sanitizeCollectPayload(
+      config,
+      site,
+      { path: "/", site: "site_1", timestamp: future },
+      { headers: new Headers(), originHost: "example.com", userAgent: "" },
+    );
+
+    expect(result.ignored).toBe(false);
+    if (result.ignored) return;
+    expect(result.event.date).toBe(new Date().toISOString().slice(0, 10));
   });
 });

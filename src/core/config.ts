@@ -28,7 +28,6 @@ export interface MikroAnalyticsEmailConfig {
 
 export interface MikroAnalyticsPrivacyConfig {
   aggregateRetentionDays: number;
-  allowedSearchParams: string[];
   blockedEventProperties: string[];
   collectUniqueVisitors: boolean;
   geo: {
@@ -102,14 +101,6 @@ const defaultBlockedEventProperties = [
 
 const defaultPrivacy: MikroAnalyticsPrivacyConfig = {
   aggregateRetentionDays: 395,
-  allowedSearchParams: [
-    "ref",
-    "utm_source",
-    "utm_medium",
-    "utm_campaign",
-    "utm_term",
-    "utm_content",
-  ],
   blockedEventProperties: defaultBlockedEventProperties,
   collectUniqueVisitors: false,
   geo: {
@@ -168,14 +159,14 @@ export function readConfig(options: ReadConfigOptions = {}): MikroAnalyticsConfi
     configFilePath: configPath,
     options: createMikroConfOptions(),
   }).get<ConfigInput>();
-  const privacy = resolvePrivacy(rawConfig.privacy ?? {}, {});
+  const privacy = resolvePrivacy(rawConfig.privacy ?? {});
 
   const config: MikroAnalyticsConfig = {
     adminToken: rawConfig.admin?.token ?? "",
     appUrl: rawConfig.appUrl ?? defaultInput.appUrl!,
-    auth: resolveAuth(rawConfig.auth ?? {}, {}),
+    auth: resolveAuth(rawConfig.auth ?? {}),
     databasePath: rawConfig.databasePath ?? defaultInput.databasePath!,
-    email: resolveEmail(rawConfig.email ?? {}, {}),
+    email: resolveEmail(rawConfig.email ?? {}),
     host: rawConfig.host ?? defaultInput.host!,
     port: resolvePort(rawConfig.port ?? defaultInput.port!),
     privacy,
@@ -186,44 +177,22 @@ export function readConfig(options: ReadConfigOptions = {}): MikroAnalyticsConfi
   return config;
 }
 
-function resolveAuth(
-  input: Partial<MikroAnalyticsAuthConfig>,
-  env: NodeJS.ProcessEnv,
-): MikroAnalyticsAuthConfig {
+function resolveAuth(input: Partial<MikroAnalyticsAuthConfig>): MikroAnalyticsAuthConfig {
   return {
-    allowedDomains:
-      readEnvList(env, ["MIKROANALYTICS_AUTH_ALLOWED_DOMAINS", "AUTH_ALLOWED_DOMAINS"]) ??
-      normalizeList(input.allowedDomains),
-    allowedEmails:
-      readEnvList(env, ["MIKROANALYTICS_AUTH_ALLOWED_EMAILS", "AUTH_ALLOWED_EMAILS"]) ??
-      normalizeList(input.allowedEmails),
-    enabled: resolveBoolean(
-      env.MIKROANALYTICS_AUTH_ENABLED,
-      input.enabled,
-      defaultInput.auth!.enabled!,
-    ),
-    jwtExpirySeconds: resolveNumber(
-      env.MIKROANALYTICS_AUTH_JWT_EXPIRY,
-      input.jwtExpirySeconds,
-      defaultInput.auth!.jwtExpirySeconds!,
-    ),
-    jwtSecret:
-      env.MIKROANALYTICS_AUTH_JWT_SECRET ??
-      env.AUTH_JWT_SECRET ??
-      input.jwtSecret ??
-      defaultInput.auth!.jwtSecret!,
+    allowedDomains: normalizeList(input.allowedDomains),
+    allowedEmails: normalizeList(input.allowedEmails),
+    enabled: resolveBoolean(input.enabled, defaultInput.auth!.enabled!),
+    jwtExpirySeconds: resolveNumber(input.jwtExpirySeconds, defaultInput.auth!.jwtExpirySeconds!),
+    jwtSecret: input.jwtSecret ?? defaultInput.auth!.jwtSecret!,
     magicLinkExpirySeconds: resolveNumber(
-      env.MIKROANALYTICS_AUTH_MAGIC_LINK_EXPIRY,
       input.magicLinkExpirySeconds,
       defaultInput.auth!.magicLinkExpirySeconds!,
     ),
     maxActiveSessions: resolveNumber(
-      env.MIKROANALYTICS_AUTH_MAX_SESSIONS,
       input.maxActiveSessions,
       defaultInput.auth!.maxActiveSessions!,
     ),
     refreshTokenExpirySeconds: resolveNumber(
-      env.MIKROANALYTICS_AUTH_REFRESH_EXPIRY,
       input.refreshTokenExpirySeconds,
       defaultInput.auth!.refreshTokenExpirySeconds!,
     ),
@@ -347,12 +316,6 @@ function createMikroConfOptions() {
       flag: "--aggregate-retention-days",
       parser: parsers.int,
       path: "privacy.aggregateRetentionDays",
-    },
-    {
-      defaultValue: defaultPrivacy.allowedSearchParams,
-      flag: "--allowed-search-params",
-      parser: parsers.array,
-      path: "privacy.allowedSearchParams",
     },
     {
       defaultValue: defaultPrivacy.blockedEventProperties,
@@ -533,89 +496,43 @@ function createEnvInput(env: NodeJS.ProcessEnv): ConfigInput {
   return input;
 }
 
-function resolveEmail(
-  input: Partial<MikroAnalyticsEmailConfig>,
-  env: NodeJS.ProcessEnv,
-): MikroAnalyticsEmailConfig {
+function resolveEmail(input: Partial<MikroAnalyticsEmailConfig>): MikroAnalyticsEmailConfig {
   return {
-    debug: resolveBoolean(env.MIKROANALYTICS_EMAIL_DEBUG, input.debug, defaultInput.email!.debug!),
-    emailSubject:
-      env.MIKROANALYTICS_EMAIL_SUBJECT ??
-      env.EMAIL_SUBJECT ??
-      input.emailSubject ??
-      defaultInput.email!.emailSubject!,
-    host:
-      env.MIKROANALYTICS_EMAIL_HOST ?? env.EMAIL_HOST ?? input.host ?? defaultInput.email!.host!,
-    maxRetries: resolveNumber(
-      env.MIKROANALYTICS_EMAIL_MAX_RETRIES,
-      input.maxRetries,
-      defaultInput.email!.maxRetries!,
-    ),
-    password:
-      env.MIKROANALYTICS_EMAIL_PASSWORD ??
-      env.EMAIL_PASSWORD ??
-      input.password ??
-      defaultInput.email!.password!,
-    port: resolveNumber(env.MIKROANALYTICS_EMAIL_PORT, input.port, defaultInput.email!.port!),
-    secure: resolveBoolean(
-      env.MIKROANALYTICS_EMAIL_SECURE,
-      input.secure,
-      defaultInput.email!.secure!,
-    ),
-    user:
-      env.MIKROANALYTICS_EMAIL_USER ?? env.EMAIL_USER ?? input.user ?? defaultInput.email!.user!,
+    debug: resolveBoolean(input.debug, defaultInput.email!.debug!),
+    emailSubject: input.emailSubject ?? defaultInput.email!.emailSubject!,
+    host: input.host ?? defaultInput.email!.host!,
+    maxRetries: resolveNumber(input.maxRetries, defaultInput.email!.maxRetries!),
+    password: input.password ?? defaultInput.email!.password!,
+    port: resolveNumber(input.port, defaultInput.email!.port!),
+    secure: resolveBoolean(input.secure, defaultInput.email!.secure!),
+    user: input.user ?? defaultInput.email!.user!,
   };
 }
 
-function resolvePrivacy(
-  input: ConfigInput["privacy"],
-  env: NodeJS.ProcessEnv,
-): MikroAnalyticsPrivacyConfig {
+function resolvePrivacy(input: ConfigInput["privacy"]): MikroAnalyticsPrivacyConfig {
   return {
     ...defaultPrivacy,
     ...input,
     aggregateRetentionDays: resolveNumber(
-      env.MIKROANALYTICS_AGGREGATE_RETENTION_DAYS,
       input?.aggregateRetentionDays,
       defaultPrivacy.aggregateRetentionDays,
     ),
     collectUniqueVisitors: resolveBoolean(
-      env.MIKROANALYTICS_COLLECT_UNIQUE_VISITORS,
       input?.collectUniqueVisitors,
       defaultPrivacy.collectUniqueVisitors,
     ),
     geo: {
-      countryHeader:
-        env.MIKROANALYTICS_GEO_COUNTRY_HEADER ??
-        input?.geo?.countryHeader ??
-        defaultPrivacy.geo.countryHeader,
-      enabled: resolveBoolean(
-        env.MIKROANALYTICS_GEO_ENABLED,
-        input?.geo?.enabled,
-        defaultPrivacy.geo.enabled,
-      ),
+      countryHeader: input?.geo?.countryHeader ?? defaultPrivacy.geo.countryHeader,
+      enabled: resolveBoolean(input?.geo?.enabled, defaultPrivacy.geo.enabled),
     },
-    honorDoNotTrack: resolveBoolean(
-      env.MIKROANALYTICS_HONOR_DNT,
-      input?.honorDoNotTrack,
-      defaultPrivacy.honorDoNotTrack,
-    ),
+    honorDoNotTrack: resolveBoolean(input?.honorDoNotTrack, defaultPrivacy.honorDoNotTrack),
     rawEventRetentionHours: resolveNumber(
-      env.MIKROANALYTICS_RAW_EVENT_RETENTION_HOURS,
       input?.rawEventRetentionHours,
       defaultPrivacy.rawEventRetentionHours,
     ),
-    storeRawEvents: resolveBoolean(
-      env.MIKROANALYTICS_STORE_RAW_EVENTS,
-      input?.storeRawEvents,
-      defaultPrivacy.storeRawEvents,
-    ),
-    trustProxy: resolveBoolean(
-      env.MIKROANALYTICS_TRUST_PROXY,
-      input?.trustProxy,
-      defaultPrivacy.trustProxy,
-    ),
-    uniqueVisitorSalt: env.MIKROANALYTICS_UNIQUE_SALT ?? input?.uniqueVisitorSalt ?? "",
+    storeRawEvents: resolveBoolean(input?.storeRawEvents, defaultPrivacy.storeRawEvents),
+    trustProxy: resolveBoolean(input?.trustProxy, defaultPrivacy.trustProxy),
+    uniqueVisitorSalt: input?.uniqueVisitorSalt ?? "",
   };
 }
 
@@ -676,23 +593,12 @@ function normalizeList(value: unknown): string[] {
     .slice(0, 100);
 }
 
-function resolveBoolean(
-  envValue: string | undefined,
-  configValue: boolean | undefined,
-  defaultValue: boolean,
-): boolean {
-  if (["1", "true", "yes", "on"].includes(envValue?.toLowerCase() ?? "")) return true;
-  if (["0", "false", "no", "off"].includes(envValue?.toLowerCase() ?? "")) return false;
+function resolveBoolean(configValue: boolean | undefined, defaultValue: boolean): boolean {
   return configValue ?? defaultValue;
 }
 
-function resolveNumber(
-  envValue: string | undefined,
-  configValue: number | undefined,
-  defaultValue: number,
-): number {
-  const candidate = envValue ?? configValue;
-  const parsed = Number(candidate);
+function resolveNumber(configValue: number | undefined, defaultValue: number): number {
+  const parsed = Number(configValue);
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : defaultValue;
 }
 

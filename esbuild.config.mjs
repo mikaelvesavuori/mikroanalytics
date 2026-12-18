@@ -30,7 +30,7 @@ await build({
   outfile: join(serverDir, "server.mjs"),
   platform: "node",
   sourcemap: false,
-  target: "node25",
+  target: "node26",
   treeShaking: true,
 });
 
@@ -48,13 +48,16 @@ await build({
   outfile: join(serverDir, "demo.mjs"),
   platform: "node",
   sourcemap: false,
-  target: "node25",
+  target: "node26",
   treeShaking: true,
 });
 
 await build({
   banner: {
     js: `/* MikroAnalytics tracker v${packageVersion} */`,
+  },
+  define: {
+    __MIKROANALYTICS_VERSION__: JSON.stringify(packageVersion),
   },
   bundle: true,
   entryPoints: ["src/tracker/mikro.ts"],

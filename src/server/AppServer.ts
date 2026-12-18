@@ -14,6 +14,7 @@ import {
   applyCors,
   getHeader,
   HttpError,
+  isValidTokenEqual,
   readJson,
   sendJson,
   sendNoContent,
@@ -84,7 +85,11 @@ export class AppServer {
   }
 
   private async handleRequest(request: IncomingMessage, response: ServerResponse): Promise<void> {
-    applyCors(request, response);
+    const url = new URL(request.url ?? "/", this.getBaseUrl());
+    applyCors(request, response, {
+      appUrl: this.options.config.appUrl,
+      open: url.pathname === "/api/collect",
+    });
 
     if (request.method === "OPTIONS") {
       sendNoContent(response);
@@ -95,8 +100,6 @@ export class AppServer {
       sendJson(response, 400, { error: "Invalid request." });
       return;
     }
-
-    const url = new URL(request.url, this.getBaseUrl());
 
     try {
       if (await this.handleApi(request, response, url)) {
@@ -124,9 +127,8 @@ export class AppServer {
         return;
       }
 
-      sendJson(response, 500, {
-        error: error instanceof Error ? error.message : "Unexpected server error.",
-      });
+      console.error("Unhandled server error:", error);
+      sendJson(response, 500, { error: "Unexpected server error." });
     }
   }
 
@@ -212,10 +214,13 @@ export class AppServer {
       const siteId = url.searchParams.get("site") ?? this.options.database.listSites()[0]?.id ?? "";
       const startDate = url.searchParams.get("start");
       const endDate = url.searchParams.get("end");
+      const daysParameter = url.searchParams.get("days");
+      const parsedDays = daysParameter === null ? 30 : Number(daysParameter);
+      const days = Number.isFinite(parsedDays) ? parsedDays : 30;
       const report =
         startDate && endDate
           ? this.options.database.getReportForRange(siteId, startDate, endDate)
-          : this.options.database.getReport(siteId, Number(url.searchParams.get("days") ?? "30"));
+          : this.options.database.getReport(siteId, days);
       sendJson(response, 200, report);
       return true;
     }
@@ -421,7 +426,7 @@ export class AppServer {
 
     if (result.site.ingestToken) {
       const providedToken = getHeader(request, "x-mikroanalytics-token");
-      if (providedToken !== result.site.ingestToken) {
+      if (!isValidTokenEqual(providedToken, result.site.ingestToken)) {
         this.recordCollectAttempt(payload, metadata, false, "ingest_token_required");
         sendJson(response, 202, { accepted: false, reason: "ingest_token_required" });
         return;
@@ -460,8 +465,8 @@ export class AppServer {
   private getRequestIp(request: IncomingMessage): string {
     if (this.options.config.privacy.trustProxy) {
       const forwarded = getHeader(request, "x-forwarded-for").split(",")[0]?.trim();
-      const cfConnectingIp = getHeader(request, "cf-connecting-ip").trim();
       if (forwarded) return forwarded;
+      const cfConnectingIp = getHeader(request, "cf-connecting-ip").trim();
       if (cfConnectingIp) return cfConnectingIp;
     }
 
@@ -527,7 +532,12 @@ function hasBearerToken(request: IncomingMessage, expectedToken: string): boolea
     return false;
   }
 
-  return getHeader(request, "authorization") === `Bearer ${expectedToken}`;
+  const header = getHeader(request, "authorization");
+  if (!header.startsWith("Bearer ")) {
+    return false;
+  }
+
+  return isValidTokenEqual(header.slice("Bearer ".length), expectedToken);
 }
 
 function siteErrorMessage(error: unknown): string {

@@ -349,6 +349,65 @@ describe("AppServer", () => {
       database.close();
     }
   });
+  it("falls back to a default range when days is not a number", async () => {
+    const database = new MikroAnalyticsDatabase(":memory:");
+    database.migrate();
+    createSite(database);
+    const config = createConfig({ authEnabled: false });
+    const auth = new MikroAnalyticsAuth(config);
+    const server = new AppServer({ auth, config, database });
+    await server.start();
+
+    try {
+      const baseUrl = server.getBaseUrl();
+      const response = await fetch(`${baseUrl}/api/report?site=site_1&days=not-a-number`);
+      expect(response.status).toBe(200);
+      await expect(response.json()).resolves.toMatchObject({ range: { days: 30 } });
+    } finally {
+      await server.stop();
+      auth.close();
+      database.close();
+    }
+  });
+
+  it("only reflects origins on the same origin for credentialed API routes", async () => {
+    const database = new MikroAnalyticsDatabase(":memory:");
+    database.migrate();
+    createSite(database);
+    const config = createConfig({ authEnabled: false });
+    const auth = new MikroAnalyticsAuth(config);
+    const server = new AppServer({ auth, config, database });
+    await server.start();
+
+    try {
+      const baseUrl = server.getBaseUrl();
+
+      const foreign = await fetch(`${baseUrl}/api/report?site=site_1`, {
+        headers: { Origin: "https://evil.example.com" },
+      });
+      expect(foreign.headers.get("access-control-allow-origin")).toBeNull();
+      expect(foreign.headers.get("access-control-allow-credentials")).toBeNull();
+
+      const sameOrigin = await fetch(`${baseUrl}/api/report?site=site_1`, {
+        headers: { Origin: "http://127.0.0.1:3000" },
+      });
+      expect(sameOrigin.headers.get("access-control-allow-origin")).toBe("http://127.0.0.1:3000");
+      expect(sameOrigin.headers.get("access-control-allow-credentials")).toBe("true");
+
+      const collectForeign = await fetch(`${baseUrl}/api/collect`, {
+        body: JSON.stringify({ host: "example.com", path: "/", site: "site_1" }),
+        headers: { "Content-Type": "application/json", Origin: "https://evil.example.com" },
+        method: "POST",
+      });
+      expect(collectForeign.headers.get("access-control-allow-origin")).toBe(
+        "https://evil.example.com",
+      );
+    } finally {
+      await server.stop();
+      auth.close();
+      database.close();
+    }
+  });
 });
 
 function createConfig(options: { authEnabled?: boolean } = {}): MikroAnalyticsConfig {
@@ -380,7 +439,6 @@ function createConfig(options: { authEnabled?: boolean } = {}): MikroAnalyticsCo
     port: 0,
     privacy: {
       aggregateRetentionDays: 395,
-      allowedSearchParams: [],
       blockedEventProperties: ["email", "name", "token", "user"],
       collectUniqueVisitors: false,
       geo: { countryHeader: "cf-ipcountry", enabled: false },

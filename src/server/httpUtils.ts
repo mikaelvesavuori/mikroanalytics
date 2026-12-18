@@ -1,6 +1,7 @@
 import { createReadStream, existsSync, statSync } from "node:fs";
+import { createHash, timingSafeEqual } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { extname, join, normalize } from "node:path";
+import { extname, normalize, resolve, sep } from "node:path";
 
 export async function readJson<T>(request: IncomingMessage, maxBytes = 32_768): Promise<T> {
   const chunks: Buffer[] = [];
@@ -50,38 +51,84 @@ export function sendJson(
     "Cache-Control": "no-store",
     "Content-Length": Buffer.byteLength(body),
     "Content-Type": "application/json; charset=utf-8",
+    "X-Content-Type-Options": "nosniff",
     ...headers,
   });
   response.end(body);
 }
 
 export function sendNoContent(response: ServerResponse, statusCode = 204): void {
-  response.writeHead(statusCode, { "Cache-Control": "no-store" });
+  response.writeHead(statusCode, {
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
+  });
   response.end();
 }
 
-export function applyCors(request: IncomingMessage, response: ServerResponse): void {
+export interface CorsOptions {
+  /** True for the public ingest endpoint, which must be callable from any site. */
+  open: boolean;
+  /** Configured public URL of this app; used to allow same-origin credentialed requests. */
+  appUrl: string;
+}
+
+export function applyCors(
+  request: IncomingMessage,
+  response: ServerResponse,
+  options: CorsOptions,
+): void {
   const origin = getHeader(request, "origin");
 
   response.setHeader(
     "Access-Control-Allow-Headers",
     "Content-Type, Authorization, X-MikroAnalytics-Token",
   );
-  response.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-  response.setHeader("Access-Control-Allow-Origin", origin || "*");
-  if (origin) {
+  response.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
+  response.setHeader("Access-Control-Max-Age", "600");
+
+  if (options.open) {
+    // The collect endpoint is embedded on arbitrary customer sites. It does not rely on
+    // cookies, but credentialed collection is supported for compatibility.
+    response.setHeader("Access-Control-Allow-Origin", origin || "*");
+    if (origin) {
+      response.setHeader("Access-Control-Allow-Credentials", "true");
+      response.setHeader("Vary", "Origin");
+    }
+    return;
+  }
+
+  // Everything else is same-origin dashboard/API traffic. Never reflect arbitrary
+  // origins with credentials: only allow the configured app origin itself.
+  if (origin && isSameOrigin(origin, options.appUrl)) {
+    response.setHeader("Access-Control-Allow-Origin", origin);
     response.setHeader("Access-Control-Allow-Credentials", "true");
     response.setHeader("Vary", "Origin");
   }
-  response.setHeader("Access-Control-Max-Age", "600");
+}
+
+export function isSameOrigin(origin: string, appUrl: string): boolean {
+  try {
+    return normalizeOrigin(origin) === normalizeOrigin(appUrl);
+  } catch {
+    return false;
+  }
+}
+
+function normalizeOrigin(value: string): string {
+  const url = new URL(value);
+  return url.origin.toLowerCase();
 }
 
 export function serveStatic(root: string, requestPath: string, response: ServerResponse): boolean {
   const safePath = requestPath === "/" ? "/index.html" : requestPath;
-  const filePath = normalize(join(root, safePath));
-  const normalizedRoot = normalize(root);
+  const resolvedRoot = resolve(root);
+  const filePath = resolve(resolvedRoot, `.${normalize(safePath)}`);
 
-  if (!filePath.startsWith(normalizedRoot) || !existsSync(filePath)) {
+  if (filePath !== resolvedRoot && !filePath.startsWith(`${resolvedRoot}${sep}`)) {
+    return false;
+  }
+
+  if (!existsSync(filePath)) {
     return false;
   }
 
@@ -94,29 +141,21 @@ export function serveStatic(root: string, requestPath: string, response: ServerR
     "Cache-Control": filePath.endsWith("m.js") ? "public, max-age=3600" : "no-store",
     "Content-Length": fileStat.size,
     "Content-Type": contentType(filePath),
+    "X-Content-Type-Options": "nosniff",
   });
   createReadStream(filePath).pipe(response);
   return true;
 }
 
-export function requireBearerToken(
-  request: IncomingMessage,
-  response: ServerResponse,
-  expectedToken: string,
-): boolean {
-  if (!expectedToken) {
-    sendJson(response, 500, { error: "Admin token is not configured." });
+export function isValidTokenEqual(provided: string, expected: string): boolean {
+  if (!provided || !expected) {
     return false;
   }
 
-  const header = request.headers.authorization ?? "";
-  const providedToken = Array.isArray(header) ? header[0] : header;
-  if (providedToken !== `Bearer ${expectedToken}`) {
-    sendJson(response, 401, { error: "Unauthorized." });
-    return false;
-  }
-
-  return true;
+  // Hash both sides so timingSafeEqual does not leak the expected token's length.
+  const providedDigest = createHash("sha256").update(provided).digest();
+  const expectedDigest = createHash("sha256").update(expected).digest();
+  return timingSafeEqual(providedDigest, expectedDigest);
 }
 
 export function getHeader(request: IncomingMessage, name: string): string {
@@ -126,17 +165,43 @@ export function getHeader(request: IncomingMessage, name: string): string {
 }
 
 function contentType(filePath: string): string {
-  switch (extname(filePath)) {
+  switch (extname(filePath).toLowerCase()) {
     case ".css":
       return "text/css; charset=utf-8";
     case ".html":
       return "text/html; charset=utf-8";
     case ".js":
+    case ".mjs":
       return "text/javascript; charset=utf-8";
-    case ".svg":
-      return "image/svg+xml";
+    case ".json":
+      return "application/json; charset=utf-8";
     case ".webmanifest":
       return "application/manifest+json; charset=utf-8";
+    case ".map":
+      return "application/json; charset=utf-8";
+    case ".svg":
+      return "image/svg+xml";
+    case ".png":
+      return "image/png";
+    case ".jpg":
+    case ".jpeg":
+      return "image/jpeg";
+    case ".gif":
+      return "image/gif";
+    case ".webp":
+      return "image/webp";
+    case ".avif":
+      return "image/avif";
+    case ".ico":
+      return "image/x-icon";
+    case ".woff":
+      return "font/woff";
+    case ".woff2":
+      return "font/woff2";
+    case ".txt":
+      return "text/plain; charset=utf-8";
+    case ".xml":
+      return "application/xml; charset=utf-8";
     default:
       return "application/octet-stream";
   }

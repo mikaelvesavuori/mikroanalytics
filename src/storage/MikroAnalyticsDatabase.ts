@@ -409,7 +409,10 @@ export class MikroAnalyticsDatabase {
   }
 
   getReport(siteId: string, days: number): AnalyticsReport {
-    const normalizedDays = Math.max(1, Math.min(730, Math.floor(days)));
+    const parsedDays = Number(days);
+    const normalizedDays = Number.isFinite(parsedDays)
+      ? Math.max(1, Math.min(730, Math.floor(parsedDays)))
+      : 30;
     const startDate = dateDaysAgo(normalizedDays - 1);
     const endDate = dateDaysAgo(0);
     return this.getReportForRange(siteId, startDate, endDate);
